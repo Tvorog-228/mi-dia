@@ -69,6 +69,22 @@ func MonthEvents(events []Event, year int, month time.Month) []Event {
 	return out
 }
 
+// AddEvent appends an event to the calendar file.
+// timeStr may be "HH:MM" or "" for no time.
+func AddEvent(path, date, timeStr, text string) error {
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if timeStr != "" {
+		_, err = fmt.Fprintf(f, "%s %s %s\n", date, timeStr, text)
+	} else {
+		_, err = fmt.Fprintf(f, "%s %s\n", date, text)
+	}
+	return err
+}
+
 func DayEvents(events []Event, date string) []Event {
 	var out []Event
 	for _, e := range events {

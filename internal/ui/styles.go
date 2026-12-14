@@ -55,6 +55,13 @@ var (
 			Foreground(lipgloss.Color("12")).
 			Bold(true)
 
+	// styleCalSel usa Reverse para no sangrar el fondo a las celdas vecinas.
+	styleCalSel = lipgloss.NewStyle().Reverse(true).Bold(true)
+
+	styleCalToday = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("12")).
+			Bold(true)
+
 	styleBorder = lipgloss.NewStyle().
 			BorderStyle(lipgloss.NormalBorder()).
 			BorderForeground(lipgloss.Color("8"))

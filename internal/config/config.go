@@ -13,6 +13,7 @@ type Config struct {
 	DiarioDir   string
 	ProjectsDir string
 	StatsDir    string
+	SemanasDir  string // ~/main/semanas — notas semanales
 	// Dropbox sync: el Shortcut de iOS deposita JSONs aquí, dia los importa
 	SyncInDir    string // ~/Dropbox/Apps/mi-dia/entrada  (o $DIA_SYNC_DIR)
 	SyncDoneDir  string // ~/Dropbox/Apps/mi-dia/procesado
@@ -37,6 +38,7 @@ func New() *Config {
 		DiarioDir:    filepath.Join(main, "diario"),
 		ProjectsDir:  filepath.Join(main, "projects"),
 		StatsDir:     filepath.Join(main, "stats"),
+		SemanasDir:   filepath.Join(main, "semanas"),
 		SyncInDir:    syncIn,
 		SyncDoneDir:  syncDone,
 		LastSyncFile: filepath.Join(main, "sync", ".last_sync"),
@@ -45,7 +47,7 @@ func New() *Config {
 
 func (c *Config) EnsureDirs() error {
 	for _, d := range []string{
-		c.MainDir, c.DiarioDir, c.ProjectsDir, c.StatsDir,
+		c.MainDir, c.DiarioDir, c.ProjectsDir, c.StatsDir, c.SemanasDir,
 		filepath.Join(c.MainDir, "sync"),
 	} {
 		if err := os.MkdirAll(d, 0755); err != nil {

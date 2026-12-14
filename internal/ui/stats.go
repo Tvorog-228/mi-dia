@@ -9,7 +9,7 @@ import (
 
 func renderStats(m *Model, width, height int) string {
 	heading := styleTitle.Render("Estadísticas — últimos 7 días")
-	hint := styleMuted.Render("  :log clave valor  — registra un dato manual")
+	hint := styleMuted.Render("  :log clave valor — registra un dato      j/k: métrica")
 
 	keys := data.UniqueKeys(m.stats)
 	if len(keys) == 0 {
@@ -28,62 +28,99 @@ func renderStats(m *Model, width, height int) string {
 		}
 	}
 
-	barWidth := 16
+	summaryBarW := 18
 
 	var lines []string
+	lines = append(lines, heading, "")
+
 	for i, key := range keys {
 		entries := data.Last7Days(m.stats, key)
-		avg, maxVal := avgMax(entries)
-		bar := renderBar(avg, maxVal, barWidth)
-		valStr := fmt.Sprintf("%.2f", avg)
+		avg, maxVal, minVal, lastVal := statsCalc(entries)
+		bar := renderBar(lastVal, maxVal, summaryBarW)
 
-		// Build line without fmt.Sprintf on the bar (ANSI codes corrupt padding)
 		keyPadded := fmt.Sprintf("%-*s", maxKeyLen, key)
+		meta := styleMuted.Render(fmt.Sprintf("  avg %-7s max %s", fmtVal(avg), fmtVal(maxVal)))
+		if minVal != maxVal {
+			meta = styleMuted.Render(fmt.Sprintf("  avg %-7s min %-7s max %s",
+				fmtVal(avg), fmtVal(minVal), fmtVal(maxVal)))
+		}
+
+		valStr := styleNormal.Render(fmt.Sprintf("%-8s", fmtVal(lastVal)))
 		if i == m.statsCursor {
 			lines = append(lines,
-				styleSelected.Render("  "+keyPadded)+"  "+bar+"  "+styleNormal.Render(valStr),
+				styleSelected.Render("  "+keyPadded)+"  "+bar+"  "+valStr+meta,
 			)
 		} else {
 			lines = append(lines,
-				"  "+styleMuted.Render(keyPadded)+"  "+bar+"  "+styleMuted.Render(valStr),
-			)
-		}
-
-		// Sparkline for the selected key
-		if i == m.statsCursor && len(entries) > 0 {
-			pad := strings.Repeat(" ", maxKeyLen+4)
-			spark, dates := sparklineAligned(entries)
-			lines = append(lines,
-				"  "+pad+styleAccent.Render(spark),
-				"  "+pad+styleMuted.Render(dates),
-				"",
+				"  "+styleMuted.Render(keyPadded)+"  "+bar+"  "+valStr+meta,
 			)
 		}
 	}
 
-	available := height - 4
-	if available < 1 {
-		available = 1
+	// Detail block for selected key
+	if m.statsCursor < len(keys) {
+		key := keys[m.statsCursor]
+		entries := data.Last7Days(m.stats, key)
+		if len(entries) > 0 {
+			lines = append(lines, "")
+			lines = append(lines, "  "+styleAccent.Render(key)+"  "+styleMuted.Render("— últimos días"))
+
+			_, maxVal, _, _ := statsCalc(entries)
+			detailBarW := width - maxKeyLen - 20
+			if detailBarW < 10 {
+				detailBarW = 10
+			}
+			if detailBarW > 32 {
+				detailBarW = 32
+			}
+
+			for _, e := range entries {
+				date := e.Date
+				if len(date) >= 10 {
+					date = date[5:] // MM-DD
+				}
+				bar := renderBar(e.Value, maxVal, detailBarW)
+				valStr := fmtVal(e.Value)
+				lines = append(lines,
+					fmt.Sprintf("  %s  %s  %s", styleMuted.Render(date), bar, styleNormal.Render(valStr)),
+				)
+			}
+		}
 	}
-	if len(lines) > available {
+
+	lines = append(lines, "", hint)
+
+	available := height - 2
+	if available > 0 && len(lines) > available {
 		lines = lines[:available]
 	}
 
-	return strings.Join(append([]string{heading, ""}, append(lines, "", hint)...), "\n")
+	return strings.Join(lines, "\n")
 }
 
-func avgMax(entries []data.StatEntry) (avg, maxVal float64) {
+func statsCalc(entries []data.StatEntry) (avg, maxVal, minVal, lastVal float64) {
 	if len(entries) == 0 {
-		return 0, 0
+		return 0, 0, 0, 0
 	}
+	minVal = entries[0].Value
 	var sum float64
 	for _, e := range entries {
 		sum += e.Value
 		if e.Value > maxVal {
 			maxVal = e.Value
 		}
+		if e.Value < minVal {
+			minVal = e.Value
+		}
 	}
-	return sum / float64(len(entries)), maxVal
+	return sum / float64(len(entries)), maxVal, minVal, entries[len(entries)-1].Value
+}
+
+func fmtVal(v float64) string {
+	if v == float64(int(v)) {
+		return fmt.Sprintf("%.0f", v)
+	}
+	return fmt.Sprintf("%.2f", v)
 }
 
 func renderBar(value, maxVal float64, width int) string {
@@ -96,36 +133,4 @@ func renderBar(value, maxVal float64, width int) string {
 	}
 	return styleAccent.Render(strings.Repeat("█", filled)) +
 		styleMuted.Render(strings.Repeat("░", width-filled))
-}
-
-// sparklineAligned returns two strings of equal visual width:
-// one row of block chars and one row of MM-DD dates, one slot per entry.
-func sparklineAligned(entries []data.StatEntry) (spark, dates string) {
-	blocks := []rune("▁▂▃▄▅▆▇█")
-	var maxVal float64
-	for _, e := range entries {
-		if e.Value > maxVal {
-			maxVal = e.Value
-		}
-	}
-
-	var sparkParts, dateParts []string
-	for _, e := range entries {
-		idx := 0
-		if maxVal > 0 {
-			idx = int(e.Value / maxVal * float64(len(blocks)-1))
-		}
-		if idx >= len(blocks) {
-			idx = len(blocks) - 1
-		}
-		// Each slot is 5 chars wide to match MM-DD
-		sparkParts = append(sparkParts, fmt.Sprintf("%-5s", string(blocks[idx])))
-		if len(e.Date) >= 10 {
-			dateParts = append(dateParts, e.Date[5:]) // MM-DD
-		} else {
-			dateParts = append(dateParts, "     ")
-		}
-	}
-
-	return strings.Join(sparkParts, " "), strings.Join(dateParts, " ")
 }
